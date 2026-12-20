@@ -8,6 +8,8 @@ param(
     [Parameter(Mandatory = $false)]
     [string] $JarPath,
 
+    [string] $MinecraftVersion,
+
     [Parameter(Mandatory = $false)]
     [ValidateSet("fabric", "neoforge")]
     [string] $Loader = "fabric",
@@ -74,7 +76,7 @@ function Read-PublicChangelog {
     if (-not (Test-Path -LiteralPath $resolvedPath)) {
         throw "Changelog path does not exist: $Path"
     }
-    return (Get-Content -Raw -LiteralPath $resolvedPath).Trim()
+    return Get-Content -Raw -LiteralPath $resolvedPath -Encoding UTF8
 }
 
 function Assert-PublicDescriptionExists {
@@ -109,12 +111,23 @@ function Get-CurseForgeGameVersionId {
 
 $token = Get-RequiredEnv "CURSEFORGE_TOKEN"
 $projectId = Get-RequiredEnv "CURSEFORGE_PROJECT_ID"
-$minecraftVersion = Get-GradleProperty "minecraft_version"
 New-Item -ItemType Directory -Force -Path $UploadDir | Out-Null
 Assert-PublicDescriptionExists $DescriptionPath
 
+if ([string]::IsNullOrWhiteSpace($MinecraftVersion)) {
+    $MinecraftVersion = Get-GradleProperty "minecraft_version"
+}
+if ($Version -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)(?:\+mc([0-9]+(?:\.[0-9]+)+))?$') {
+    throw "Invalid release version: $Version"
+}
+$baseVersion = $Matches[1]
+$legacyVersion = -not $Matches.ContainsKey(2)
+if (-not $legacyVersion -and $Matches[2] -ne $MinecraftVersion) {
+    throw "Release version $Version does not match Minecraft $MinecraftVersion."
+}
+$artifactVersion = "$baseVersion+mc$MinecraftVersion"
+
 if ([string]::IsNullOrWhiteSpace($JarPath)) {
-    $artifactVersion = "$Version+mc$minecraftVersion"
     $JarPath = if ($Loader -eq "neoforge") {
         "neoforge/build/libs/carrybabyanimals-neoforge-$artifactVersion.jar"
     } else {
@@ -154,9 +167,9 @@ if ($Loader -eq "fabric") {
 $metadataPayload = @{
     changelog = Read-PublicChangelog $ChangelogPath
     changelogType = "markdown"
-    displayName = "Carry Baby Animals $Version $Loader for Minecraft $minecraftVersion"
+    displayName = "Carry Baby Animals $baseVersion $Loader for Minecraft $MinecraftVersion"
     gameVersions = @(
-        Get-CurseForgeGameVersionId -GameVersions $gameVersions -Name $minecraftVersion
+        Get-CurseForgeGameVersionId -GameVersions $gameVersions -Name $MinecraftVersion
         $loaderGameVersionId
         # These describe supported runtimes, not whether clients must install the mod.
         Get-CurseForgeGameVersionId -GameVersions $gameVersions -Name "Client"

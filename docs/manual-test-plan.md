@@ -158,7 +158,7 @@ Use Fabric API's permission API on Fabric and NeoForge's built-in permission API
 Before pushing or tagging a release:
 
 - Confirm the exact mod, Minecraft, and loader/dependency versions from both release candidate jars.
-- Run the full build and print the public release notes using the [commands in AGENTS.md](../AGENTS.md#build-and-verify). Show the exact public `CHANGELOG.md` section to Tyler and wait for approval before the release push or tag.
+- Run the full build and print the public release notes using the [release guide](releasing.md). Show the exact common and any loader-specific public note bodies to Tyler and wait for approval before the release push, tag, or manual publish.
 - For each loader, run a singleplayer pass, a dedicated-server pass with two same-loader modded clients, and a fallback pass with a compatible observer without Carry Baby Animals.
 - On Fabric, verify permission defaults and provider overrides with a real provider, and verify client config with ModMenu. On NeoForge, run the permissions and Mods screen checks in the NeoForge matrix. Record provider availability and any cases left unverified.
 - Treat any animal loss, duplication, crash, disconnect, stale ghost render, impossible manual drop, or permission bypass as release-blocking.

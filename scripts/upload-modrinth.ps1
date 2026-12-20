@@ -12,13 +12,17 @@ param(
     [Parameter(Mandatory = $false)]
     [string] $JarPath,
 
+    [string] $MinecraftVersion,
+
     [Parameter(Mandatory = $false)]
     [string] $ChangelogPath = "release-notes.md",
 
     [Parameter(Mandatory = $false)]
     [string] $DescriptionPath = "docs/marketplace-description.md",
 
-    [switch] $SyncDescriptionOnly
+    [switch] $SyncDescriptionOnly,
+
+    [switch] $SkipListingSync
 )
 
 Set-StrictMode -Version Latest
@@ -76,7 +80,7 @@ function Read-PublicChangelog {
     if (-not (Test-Path -LiteralPath $resolvedPath)) {
         throw "Changelog path does not exist: $Path"
     }
-    return (Get-Content -Raw -LiteralPath $resolvedPath).Trim()
+    return Get-Content -Raw -LiteralPath $resolvedPath -Encoding UTF8
 }
 
 function Read-PublicDescription {
@@ -109,7 +113,6 @@ function Invoke-ModrinthApi {
 }
 
 $token = Get-RequiredEnv "MODRINTH_TOKEN"
-$minecraftVersion = Get-GradleProperty "minecraft_version"
 New-Item -ItemType Directory -Force -Path $UploadDir | Out-Null
 
 if ([string]::IsNullOrWhiteSpace($Version) -and -not $SyncDescriptionOnly) {
@@ -126,21 +129,36 @@ $projectId = $project.id
 
 # Modrinth's new environment label for this project is server_only_client_optional.
 # API v2 still exposes this as client_side=optional and server_side=required.
-$projectPatch = @{
-    client_side = "optional"
-    server_side = "required"
+$EnvironmentSynced = $false
+$DescriptionSynced = $false
+if ($SyncDescriptionOnly -or -not $SkipListingSync) {
+    $projectPatch = @{
+        client_side = "optional"
+        server_side = "required"
+    }
+    $projectPatch.body = Read-PublicDescription $DescriptionPath
+    Invoke-ModrinthApi -Method "PATCH" -Uri "https://api.modrinth.com/v2/project/$projectId" -Headers $headers -Body $projectPatch | Out-Null
+    $EnvironmentSynced = $true
+    $DescriptionSynced = $true
 }
-$projectPatch.body = Read-PublicDescription $DescriptionPath
-Invoke-ModrinthApi -Method "PATCH" -Uri "https://api.modrinth.com/v2/project/$projectId" -Headers $headers -Body $projectPatch | Out-Null
-$EnvironmentSynced = $true
-$DescriptionSynced = $true
 
 if ($SyncDescriptionOnly) {
     Write-Host "Synced Modrinth $Slug project metadata. EnvironmentSynced=$EnvironmentSynced DescriptionSynced=$DescriptionSynced"
     return
 }
 
-$artifactVersion = "$Version+mc$minecraftVersion"
+if ([string]::IsNullOrWhiteSpace($MinecraftVersion)) {
+    $MinecraftVersion = Get-GradleProperty "minecraft_version"
+}
+if ($Version -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)(?:\+mc([0-9]+(?:\.[0-9]+)+))?$') {
+    throw "Invalid release version: $Version"
+}
+$baseVersion = $Matches[1]
+$legacyVersion = -not $Matches.ContainsKey(2)
+if (-not $legacyVersion -and $Matches[2] -ne $MinecraftVersion) {
+    throw "Release version $Version does not match Minecraft $MinecraftVersion."
+}
+$artifactVersion = "$baseVersion+mc$MinecraftVersion"
 if ([string]::IsNullOrWhiteSpace($JarPath)) {
     $JarPath = if ($Loader -eq "neoforge") {
         "neoforge/build/libs/carrybabyanimals-neoforge-$artifactVersion.jar"
@@ -156,8 +174,12 @@ if (-not (Test-Path -LiteralPath $jarFullPath)) {
 
 $modrinthVersionNumber = $artifactVersion
 $projectVersions = Invoke-ModrinthApi -Method "GET" -Uri "https://api.modrinth.com/v2/project/$projectId/version" -Headers $headers
+$versionNumbers = @($modrinthVersionNumber)
+if ($legacyVersion) {
+    $versionNumbers += @("$baseVersion-$Loader", $baseVersion)
+}
 $matchingVersions = foreach ($projectVersion in $projectVersions) {
-    if (($projectVersion.version_number -eq $modrinthVersionNumber) -and ($projectVersion.loaders -contains $Loader)) {
+    if (($versionNumbers -contains $projectVersion.version_number) -and ($projectVersion.loaders -contains $Loader)) {
         $projectVersion
     }
 }
@@ -177,11 +199,11 @@ if ($Loader -eq "fabric") {
     }
 }
 $versionData = @{
-    name = "Carry Baby Animals $Version for Minecraft $minecraftVersion"
+    name = "Carry Baby Animals $baseVersion for Minecraft $MinecraftVersion"
     version_number = $modrinthVersionNumber
     changelog = Read-PublicChangelog $ChangelogPath
     dependencies = $dependencies
-    game_versions = @($minecraftVersion)
+    game_versions = @($MinecraftVersion)
     version_type = "release"
     loaders = @($Loader)
     featured = $true

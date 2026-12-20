@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+from release_notes import section_name
+
 DEFAULT_CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 
 DEVELOPMENT_LOG_PATTERNS = [
@@ -42,22 +44,13 @@ def target_section_from_env() -> str:
     return "Unreleased"
 
 
-def section_name_from_header(line: str) -> str | None:
-    match = re.match(r"^##\s+(.+?)\s*$", line)
-    if not match:
-        return None
-
-    name = match.group(1).strip()
-    return re.split(r"\s+[—-]\s+", name, maxsplit=1)[0].strip()
-
-
 def read_section(changelog: Path, section: str) -> list[tuple[int, str]] | None:
-    lines = changelog.read_text(encoding="utf-8").splitlines()
+    lines = changelog.read_text(encoding="utf-8-sig").splitlines()
     in_section = False
     section_lines: list[tuple[int, str]] = []
 
     for index, line in enumerate(lines, start=1):
-        header = section_name_from_header(line)
+        header = section_name(line)
         if header is not None:
             if in_section:
                 break

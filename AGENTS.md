@@ -2,15 +2,15 @@
 
 ## Build and verify
 
-From the repository root, use JDK 25 and make `git`, `pwsh`, and `python` (Python 3) available on `PATH`. Run the full build before committing so the changelog gate can see your staged, unstaged, and untracked changes.
+From the repository root, use JDK 25 and make Git and Python 3 available on `PATH` (`python3` on Linux, `python` on Windows). Run the full build before committing so the changelog gate can see your staged, unstaged, and untracked changes.
 
 | Task | Bash | Windows PowerShell |
 | --- | --- | --- |
 | Build and verify both loaders | `bash ./gradlew build` | `./gradlew.bat build` |
 | Run the changelog gate by itself | `bash ./gradlew checkChangelog` | `./gradlew.bat checkChangelog` |
-| Print public notes for approval | `bash ./gradlew showPublicReleaseNotes -PreleaseVersion=0.3.3` | `./gradlew.bat showPublicReleaseNotes -PreleaseVersion=0.3.3` |
+| Print public notes for approval | `bash ./gradlew showPublicReleaseNotes -PreleaseVersion=0.4.0+mc26.3` | `./gradlew.bat showPublicReleaseNotes -PreleaseVersion=0.4.0+mc26.3` |
 
-Replace `0.3.3` with the release candidate version. The full build runs both loaders' tests, checks the packaged jars and loader-neutral source boundaries, and runs the changelog and publishing checks. Use the [manual test plan](docs/manual-test-plan.md) for gameplay and release-candidate verification.
+Replace `0.4.0+mc26.3` with the release candidate version. The full build runs both loaders' tests, checks the packaged jars and loader-neutral source boundaries, and runs the changelog and publishing checks. Follow the [release guide](docs/releasing.md) and use the [manual test plan](docs/manual-test-plan.md) for gameplay and release-candidate verification.
 
 ## Changelog Policy
 
@@ -19,7 +19,7 @@ Choose public vs internal changelog entries deliberately.
 - `CHANGELOG.md` is for public player and server-admin release notes. These notes may be published to GitHub Releases, Modrinth, CurseForge, and other marketplace pages.
 - `INTERNAL_CHANGELOG.md` is for maintainer-only repo, build, workflow, release-process, and other internal notes. These notes must not be published to GitHub Releases, Modrinth, CurseForge, or marketplace pages.
 - Releasable changes must update either `CHANGELOG.md` for public behavior/admin impact or `INTERNAL_CHANGELOG.md` for maintainer-only changes.
-- Before a release push or tag, show Tyler the exact public versioned `CHANGELOG.md` section that will be published and wait for approval.
+- Before a release push, tag, or manual publish, show Tyler the exact common and any loader-specific public Markdown bodies and wait for approval.
 
 `checkChangelog` checks the working tree. A clean checkout verifies that both changelogs have an Unreleased section. Detecting a missing entry for your patch requires running the gate with the patch still in the working tree.
 

@@ -4,6 +4,11 @@ Maintainer-only notes for repo, build, workflow, release-process, and other inte
 
 ## Unreleased
 
+- Standardized future release versions and tags with a Minecraft suffix, moved local release checks to Python, and added artifact-only marketplace recovery for each loader.
+  - Verified from parent snapshot `78883a5` with Corretto 25.0.5.1 and no PowerShell on `PATH`. The full Gradle build ran 241 Fabric tests, 202 NeoForge tests, 3 changelog policy tests, and 16 release publishing tests. Both runtime jar checks, both sources jar builds, and actionlint passed.
+  - Compared Gradle preview bytes with retry notes rendered from the local `v0.3.3`, `v0.3.1`, `v0.3.0`, and `v0.2.0` tags using fixture asset inventories. New-format and loader overrides passed release fixtures. Mocked uploader checks covered manual Modrinth recovery, normal listing sync, metadata-only sync, and historical CurseForge Minecraft metadata.
+  - Pending for a release candidate: Tyler's independent review plus packaged Fabric and NeoForge gameplay checks in the [manual test plan](docs/manual-test-plan.md), including modded clients, dedicated servers, permissions, and vanilla-compatible fallback. Live workflow execution and marketplace listing verification are pending the future approved release.
+
 - Updated agent setup and release verification guidance for both loaders. Extended the changelog gate to cover new files, loader build files and properties, and wrapper scripts. The full build now runs the changelog policy tests.
 - Replaced the latest-only requirements in the README and marketplace description with a table covering every published release and its dependency baselines.
 - Added required Client and Server environment tags to CurseForge file uploads and made CurseForge retries use the published GitHub jars so build metadata stays identical across marketplaces.
