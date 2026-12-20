@@ -4,31 +4,14 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-
 from release_notes import section_name
+from release_notes_style import style_error
 
 DEFAULT_CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
-
-DEVELOPMENT_LOG_PATTERNS = [
-    (re.compile(r"\bTasks?\s+\d+(?:[–-]\d+)?:", re.IGNORECASE), "task-numbered implementation log"),
-    (re.compile(r"\b[A-Za-z0-9_]+Mixin\b"), "mixin implementation detail"),
-    (re.compile(r"\bSTREAM_CODEC\b"), "network implementation detail"),
-    (re.compile(r"\bPayload\b"), "network implementation detail"),
-    (re.compile(r"\bServerPlayNetworking\b"), "network implementation detail"),
-    (re.compile(r"\bClientPlayNetworking\b"), "network implementation detail"),
-    (re.compile(r"\bcapability-gated\b", re.IGNORECASE), "network implementation detail"),
-    (re.compile(r"\bTAIL inject\b", re.IGNORECASE), "mixin injection detail"),
-    (re.compile(r"\bentrypoint\b", re.IGNORECASE), "loader implementation detail"),
-    (re.compile(r"\bdrafted at\b", re.IGNORECASE), "document workflow note"),
-    (re.compile(r"\bCodex-reviewed\b", re.IGNORECASE), "agent workflow note"),
-    (re.compile(r"\bimplementation plan\b", re.IGNORECASE), "planning workflow note"),
-    (re.compile(r"\bdocs/superpowers/"), "internal planning path"),
-]
 
 
 @dataclass
@@ -69,23 +52,10 @@ def check_changelog(changelog: Path, section: str) -> CheckResult:
     if section_lines is None:
         return CheckResult(False, f"Could not find changelog section '{section}' in {changelog}.")
 
-    findings: list[str] = []
-    for line_number, line in section_lines:
-        for pattern, reason in DEVELOPMENT_LOG_PATTERNS:
-            match = pattern.search(line)
-            if match:
-                findings.append(f"line {line_number}: {reason}: {match.group(0)}")
-
-    if not findings:
-        return CheckResult(True, f"Changelog section '{section}' is written in release-note style.")
-
-    details = "\n".join(f"- {finding}" for finding in findings)
-    return CheckResult(
-        False,
-        "CHANGELOG.md release notes must be written for players/server admins, not as a development log.\n"
-        "Rewrite the section to describe visible gameplay changes, admin/config impact, compatibility, and fixes.\n\n"
-        f"Flagged development-log markers in section '{section}':\n{details}",
-    )
+    error = style_error(section_lines, f"CHANGELOG.md section '{section}'")
+    if error:
+        return CheckResult(False, error)
+    return CheckResult(True, f"Changelog section '{section}' is written in release-note style.")
 
 
 def main(argv: list[str] | None = None) -> int:

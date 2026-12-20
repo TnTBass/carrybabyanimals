@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import sys
 
+from release_notes_style import style_error
+
 ROOT = Path(__file__).resolve().parent.parent
 LOADERS = ("fabric", "neoforge")
 BASE_VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
@@ -15,7 +17,7 @@ HEADING = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
 def section_name(line):
     match = HEADING.fullmatch(line)
     if match:
-        name = match[1]
+        name = re.split(r"[ \t]+[—-][ \t]+", match[1], maxsplit=1)[0].strip()
         if name.startswith("[") and name.endswith("]"):
             return name[1:-1]
         return name
@@ -37,9 +39,13 @@ def render(root, version, loader=None):
     if loader:
         extra_path = root / "changelogs" / version / f"{loader}.md"
         if extra_path.exists():
-            extra = extra_path.read_text(encoding="utf-8-sig").strip("\n")
+            content = extra_path.read_text(encoding="utf-8-sig")
+            extra = content.strip("\n")
             if not extra.strip():
                 raise ValueError(f"{extra_path} is empty.")
+            error = style_error(enumerate(content.split("\n"), start=1), extra_path.relative_to(root))
+            if error:
+                raise ValueError(error)
             notes = f"{extra}\n"
     return notes.encode("utf-8")
 

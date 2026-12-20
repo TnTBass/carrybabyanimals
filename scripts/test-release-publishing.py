@@ -185,6 +185,15 @@ class PublishingSourcesTest(unittest.TestCase):
         self.assertIn("scripts/release_notes.py", build)
         self.assertNotIn("pwsh", build)
 
+    def test_release_job_summary_reminds_maintainers_of_curseforge_project_updates(self):
+        release = read(".github/workflows/release.yml")
+        release_job = release.split("\n  marketplaces:", 1)[0]
+        summary = release_job.split("- name: Summarize manual CurseForge project updates", 1)[1]
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', summary)
+        self.assertIn("copy the full contents of docs/marketplace-description.md", summary)
+        self.assertIn("cat docs/marketplace-description.md", summary)
+        self.assertIn("server-required and client-optional", summary)
+
     def test_manual_modrinth_retry_skips_listing_sync(self):
         retry = read(".github/workflows/retry-curseforge-upload.yml")
         dispatch, reusable = retry.split("  workflow_call:", 1)
@@ -210,6 +219,7 @@ class PublishingSourcesTest(unittest.TestCase):
 
 
 class ReleasePreparationTest(unittest.TestCase):
+    internal_marker = b"INTERNAL_RELEASE_FIXTURE_DO_NOT_PUBLISH"
     version = "0.4.0+mc26.3"
 
     def setUp(self):
@@ -224,8 +234,9 @@ class ReleasePreparationTest(unittest.TestCase):
         (self.repo / "gradle.properties").write_text(
             f"mod_version={version}\nminecraft_version={minecraft}\n", encoding="utf-8")
         (self.repo / "CHANGELOG.md").write_bytes(
-            f"## Unreleased\r\n\r\n## [{version}]\r\n\r\n- Café  \r\n### Details\r\n\r\n## Older\r\n".encode())
-        (self.repo / "INTERNAL_CHANGELOG.md").write_text("Internal secret", encoding="utf-8")
+            f"## Unreleased\r\n\r\n## [{version}] — 2026-12-20\r\n\r\n- Café  \r\n### Details\r\n\r\n## Older - 2026-12-19\r\n".encode())
+        (self.repo / "INTERNAL_CHANGELOG.md").write_bytes(
+            f"## {version}\n\n- ".encode() + self.internal_marker + b"\n")
 
     def prepare(self, version, *args, assets=()):
         return subprocess.run(
@@ -236,14 +247,24 @@ class ReleasePreparationTest(unittest.TestCase):
             capture_output=True, text=True,
         )
 
+    def preview(self, *args):
+        return subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts/release_notes.py"), self.version,
+             "--repo-root", str(self.repo), *args],
+            capture_output=True,
+        )
+
+    def write_override(self, loader, body):
+        override = self.repo / "changelogs" / self.version / f"{loader}.md"
+        override.parent.mkdir(parents=True, exist_ok=True)
+        override.write_bytes(body)
+
     def assert_notes(self, expected):
         self.assertEqual((self.notes / "release-notes.md").read_bytes(), expected)
 
     def test_preview_release_and_loader_override_bytes(self):
         common = "- Café  \n### Details\n".encode()
-        override = self.repo / "changelogs" / self.version / "fabric.md"
-        override.parent.mkdir(parents=True)
-        override.write_bytes("- Fabric only ☃\r\n".encode())
+        self.write_override("fabric", "- Fabric only ☃\r\n".encode())
         asset = f"carrybabyanimals-fabric-{self.version}.jar"
         result = self.prepare(self.version)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -254,6 +275,74 @@ class ReleasePreparationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_notes(render(self.repo, self.version, "fabric"))
         self.assertIn(f"asset={asset}\n", self.outputs.read_text())
+
+    def test_loader_override_style_rejects_development_log_in_preview_release_and_retry(self):
+        for loader in ("fabric", "neoforge"):
+            with self.subTest(loader=loader):
+                self.write_override(loader, b"\n- Fixed CarryStateMixin TAIL inject.\n")
+                asset = f"carrybabyanimals-{loader}-{self.version}.jar"
+                preview = self.preview("--loader", loader)
+                self.assertEqual(preview.returncode, 1)
+                self.assertEqual(preview.stdout, b"")
+                for result in (preview, self.prepare(self.version),
+                               self.prepare(self.version, "--retry-loader", loader, assets=[asset])):
+                    self.assertEqual(result.returncode, 1)
+                    error = result.stderr.decode() if isinstance(result.stderr, bytes) else result.stderr
+                    self.assertIn(f"{loader}.md", error)
+                    self.assertIn("line 2: mixin implementation detail", error)
+                self.write_override(loader, b"- Improved baby carrying.\n")
+
+    def test_internal_changelog_marker_is_absent_from_all_public_rendering(self):
+        common = "- Café  \n### Details\n".encode()
+        self.write_override("fabric", b"- Fabric player note.\n")
+        self.write_override("neoforge", b"- NeoForge player note.\n")
+        for loader, expected in (
+            (None, common), ("fabric", b"- Fabric player note.\n"), ("neoforge", b"- NeoForge player note.\n")
+        ):
+            with self.subTest(loader=loader):
+                preview = self.preview("--loader", loader) if loader else self.preview()
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                self.assertEqual(preview.stdout, expected)
+                self.assertNotIn(self.internal_marker, preview.stdout)
+                if loader:
+                    asset = f"carrybabyanimals-{loader}-{self.version}.jar"
+                    prepared = self.prepare(self.version, "--retry-loader", loader, assets=[asset])
+                else:
+                    prepared = self.prepare(self.version)
+                self.assertEqual(prepared.returncode, 0, prepared.stderr)
+                self.assert_notes(expected)
+                self.assertNotIn(self.internal_marker, (self.notes / "release-notes.md").read_bytes())
+
+    def test_retry_notes_from_locally_available_legacy_tags(self):
+        for version, minecraft, loader, asset, first_note in (
+            ("0.3.3", "26.3", "fabric", "carrybabyanimals-fabric-0.3.3+mc26.3.jar",
+             b"- Updated compatibility to Minecraft 26.3 for Fabric and NeoForge."),
+            ("0.3.1", "26.2", "neoforge", "carrybabyanimals-neoforge-0.3.1+mc26.2.jar",
+             b"- Updated compatibility to Minecraft 26.2 for Fabric and NeoForge."),
+            ("0.3.0", "26.1.2", "neoforge", "carrybabyanimals-0.3.0-neoforge.jar",
+             b"- Added NeoForge modloader support"),
+            ("0.2.0", "26.1.2", "fabric", "carrybabyanimals-0.2.0.jar",
+             b"- Client-side carried-baby visuals now look better"),
+        ):
+            with self.subTest(version=version):
+                tag = f"refs/tags/v{version}"
+                env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+                exists = subprocess.run(["git", "show-ref", "--verify", "--quiet", tag], cwd=ROOT, env=env)
+                if exists.returncode == 1:
+                    self.skipTest(f"{tag} is unavailable locally (such as in a shallow checkout)")
+                exists.check_returncode()
+                for name in ("gradle.properties", "CHANGELOG.md"):
+                    (self.repo / name).write_bytes(subprocess.check_output(
+                        ["git", "show", f"{tag}:{name}"], cwd=ROOT, env=env))
+                self.outputs.write_text("", encoding="utf-8")
+                result = self.prepare(version, "--retry-loader", loader, assets=[asset])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                notes = (self.notes / "release-notes.md").read_bytes()
+                self.assertTrue(notes.startswith(first_note), notes)
+                self.assertNotIn(b"\n## ", notes)
+                self.assertEqual(notes, render(self.repo, version, loader))
+                self.assertEqual(self.outputs.read_text(),
+                                 f"version={version}\nminecraft={minecraft}\nasset={asset}\n")
 
     def test_current_and_historical_notes_and_retry(self):
         actual = render(ROOT, "0.3.3")
@@ -296,7 +385,9 @@ class ReleasePreparationTest(unittest.TestCase):
                    "--changelog", str(changelog), "--section", self.version]
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        changelog.write_text(f"## [{self.version}]\n\n- Fixed CarryStateMixin TAIL inject.\n", encoding="utf-8")
+        changelog.write_text(f"## {self.version} - 2026-12-20\n\n- Fixed CarryStateMixin TAIL inject.\n",
+                             encoding="utf-8")
+        self.assertIn(b"CarryStateMixin", render(self.repo, self.version))
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("players/server admins", result.stdout + result.stderr)

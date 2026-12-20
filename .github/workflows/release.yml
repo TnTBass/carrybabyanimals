@@ -58,6 +58,17 @@ jobs:
             --title "Carry Baby Animals $RELEASE_VERSION" \
             --notes-file build/release-notes.md "${assets[@]}"
 
+      - name: Summarize manual CurseForge project updates
+        run: |
+          {
+            echo '### Manual CurseForge project updates'
+            echo
+            echo 'Keep the CurseForge project settings server-required and client-optional.'
+            echo 'When the description changes, copy the full contents of docs/marketplace-description.md into the CurseForge project description.'
+            echo
+            cat docs/marketplace-description.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
   marketplaces:
     name: Publish ${{ matrix.loader }} to ${{ matrix.destination }}
     needs: release

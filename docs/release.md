@@ -10,14 +10,15 @@ Run the full build before committing so the changelog gate sees the patch. `chec
 
 Set `mod_version` in `gradle.properties` to `X.Y.Z+mc<Minecraft version>` using the exact `minecraft_version`. The tag is `v` followed by the full mod version. For example, `mod_version=0.4.0+mc26.3` uses `v0.4.0+mc26.3`. The published `v0.3.3` retains its historical tag and notes. The local `0.3.3+mc26.3` value migrates the version format only.
 
-Move the player and server-admin notes for the candidate from Unreleased to a non-empty `## X.Y.Z+mc<Minecraft version>` section in `CHANGELOG.md`. Bracketed headings such as `## [0.4.0+mc26.3]` also work. Keep an Unreleased heading in both changelogs. Record maintainer-only changes in `INTERNAL_CHANGELOG.md`.
+Move the player and server-admin notes for the candidate from Unreleased to a non-empty `## X.Y.Z+mc<Minecraft version>` section in `CHANGELOG.md`. Bracketed headings and date suffixes separated by a spaced dash also work, for example `## [0.4.0+mc26.3] — 2026-12-20`. Keep an Unreleased heading in both changelogs. Record maintainer-only changes in `INTERNAL_CHANGELOG.md`.
 
-GitHub uses the common public section body. For marketplace notes, an optional non-empty `changelogs/<version>/fabric.md` or `changelogs/<version>/neoforge.md` replaces that loader's common body on both marketplaces. A common versioned section is required even when both loaders have overrides.
+GitHub uses the common public section body. For marketplace notes, an optional non-empty `changelogs/<version>/fabric.md` or `changelogs/<version>/neoforge.md` replaces that loader's common body on both marketplaces. A common versioned section is required even when both loaders have overrides. Preview, release, and retry apply the public-note style rules to loader overrides.
 
 ## Verify the packaged jars
 
 - Run `bash ./gradlew build`. It runs both loaders' automated tests, verifies the runtime jar filenames, embedded version and required contents, checks the loader-neutral source boundaries, and runs the release and changelog tests.
 - Install the candidate runtime jars from `fabric/build/libs/carrybabyanimals-fabric-<version>.jar` and `neoforge/build/libs/carrybabyanimals-neoforge-<version>.jar`. For each loader, exercise the [manual test plan](manual-test-plan.md), including singleplayer, dedicated multiplayer with modded clients, and a compatible client without Carry Baby Animals. Verify pickup, safe set-down, petting, Nursery Mode, Parent Reunion, permissions, rendering and tracking, plus the vanilla passenger fallback and cleanup.
+- In each packaged loader, confirm that Fabric Loader or NeoForge reports the full `+mc` version at runtime. Check ModStatus in ModMenu on Fabric and in the Mods screen on NeoForge. Verify that the public base version and separate build identifier give the expected matched and different-build statuses on a same-loader server.
 - Record the candidate commit, jar filenames, environment, checks that actually ran, outcomes, and pending checks in the release handoff and internal changelog. Include loader and dependency versions, client mix, world seed, and permission setup for manual runs.
 
 ## Approve and publish the verified commit

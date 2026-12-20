@@ -10,7 +10,7 @@ From the repository root, use JDK 25 and make Git and Python 3 available on `PAT
 | Run the changelog gate by itself | `bash ./gradlew checkChangelog` | `./gradlew.bat checkChangelog` |
 | Print public notes for approval | `bash ./gradlew showPublicReleaseNotes -PreleaseVersion=0.4.0+mc26.3` | `./gradlew.bat showPublicReleaseNotes -PreleaseVersion=0.4.0+mc26.3` |
 
-Replace `0.4.0+mc26.3` with the release candidate version. The full build runs both loaders' tests, checks the packaged jars and loader-neutral source boundaries, and runs the changelog and publishing checks. Follow the [release guide](docs/releasing.md) and use the [manual test plan](docs/manual-test-plan.md) for gameplay and release-candidate verification.
+Replace `0.4.0+mc26.3` with the release candidate version. The full build runs both loaders' tests, checks the packaged jars and loader-neutral source boundaries, and runs the changelog and publishing checks. Follow the [release guide](docs/release.md) and use the [manual test plan](docs/manual-test-plan.md) for gameplay and release-candidate verification.
 
 ## Changelog Policy
 
