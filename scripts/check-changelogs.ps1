@@ -16,7 +16,7 @@ function Get-RepoPath {
 function Get-GitChangedFiles {
     param([string] $Root)
 
-    $status = git -C $Root status --porcelain
+    $status = git -C $Root status --porcelain --untracked-files=all
     $files = New-Object System.Collections.Generic.List[string]
     foreach ($line in $status) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.Length -lt 4) {
@@ -60,7 +60,7 @@ function Test-ReleasablePath {
     if ($Path -match '^docs/superpowers/') {
         return $false
     }
-    return $Path -match '^(src/|gradle/|scripts/|\.github/workflows/|build\.gradle$|settings\.gradle$|gradle\.properties$|fabric\.mod\.json$|AGENTS\.md$|CLAUDE\.md$)'
+    return $Path -match '^(src/|gradle/|scripts/|\.github/workflows/|(?:(?:fabric|neoforge)/)?(?:build\.gradle|gradle\.properties)$|gradlew(?:\.bat)?$|settings\.gradle$|fabric\.mod\.json$|AGENTS\.md$|CLAUDE\.md$)'
 }
 
 function Get-PublicReleaseSection {

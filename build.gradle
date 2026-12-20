@@ -48,6 +48,12 @@ tasks.register("checkChangelog", Exec) {
     commandLine "pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${rootDir}/scripts/check-changelogs.ps1", "-RepoRoot", rootDir
 }
 
+tasks.register("testChangelogPolicy", Exec) {
+    group = "verification"
+    description = "Tests the changelog gate against fixture repositories."
+    commandLine "pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${rootDir}/scripts/test-check-changelogs.ps1"
+}
+
 tasks.register("checkReleasePublishingSources", Exec) {
     group = "verification"
     description = "Ensures release publishing scripts use public notes and required marketplace metadata."
@@ -108,6 +114,7 @@ tasks.named("check") {
     dependsOn ":neoforge:build"
     dependsOn ":neoforge:checkNeoForgeArtifact"
     dependsOn tasks.named("checkChangelog")
+    dependsOn tasks.named("testChangelogPolicy")
     dependsOn tasks.named("checkCommonSourceSetsLoaderNeutral")
     dependsOn tasks.named("checkLegacyProductionRootsEmpty")
     dependsOn tasks.named("checkReleasePublishingSources")

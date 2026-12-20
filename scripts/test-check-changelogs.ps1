@@ -115,6 +115,29 @@ function Test-MissingChangelogFailsRelevantChange {
     Assert-True ($result.Output.Contains('CHANGELOG.md or INTERNAL_CHANGELOG.md')) "Missing changelog case had wrong output: $($result.Output)"
 }
 
+function Test-BuildFileChangesRequireChangelog {
+    $buildFiles = @(
+        'fabric/build.gradle', 'neoforge/build.gradle',
+        'fabric/gradle.properties', 'neoforge/gradle.properties',
+        'gradlew', 'gradlew.bat'
+    )
+    foreach ($path in $buildFiles) {
+        $caseRoot = New-CaseRepo ($path.Replace('/', '-'))
+        $buildFile = Join-Path $caseRoot $path
+        New-Item -ItemType Directory -Force (Split-Path -Parent $buildFile) | Out-Null
+        '# Fixture build change' | Set-Content -Encoding UTF8 $buildFile
+
+        $result = Invoke-Policy $caseRoot
+        Assert-True ($result.ExitCode -ne 0) "$path passed without a changelog entry."
+        Assert-True ($result.Output.Contains($path)) "Missing build path in gate output: $($result.Output)"
+
+        Add-Content (Join-Path $caseRoot 'INTERNAL_CHANGELOG.md') '- Updated build settings.'
+
+        $result = Invoke-Policy $caseRoot
+        Assert-True ($result.ExitCode -eq 0) "$path failed with an internal changelog entry: $($result.Output)"
+    }
+}
+
 function Test-ReleasePrepReadsOnlyPublicChangelog {
     $caseRoot = New-CaseRepo 'release-prep-public-only'
     @'
@@ -147,6 +170,7 @@ This changelog is for maintainer-only repo, build, workflow, and release-process
 Test-PublicChangelogSatisfiesSourceChange
 Test-InternalChangelogSatisfiesBuildChange
 Test-MissingChangelogFailsRelevantChange
+Test-BuildFileChangesRequireChangelog
 Test-ReleasePrepReadsOnlyPublicChangelog
 
 Write-Host 'changelog policy tests passed'
