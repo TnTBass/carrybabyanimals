@@ -4,6 +4,7 @@ Maintainer-only notes for repo, build, workflow, release-process, and other inte
 
 ## Unreleased
 
+- Verified the Fabric and NeoForge 0.3.4 JARs for Minecraft 26.4.1 with the build and artifact checks at commit `c247d64`. Tyler reported a passing 26.4.1 smoke test. Loader and scenario coverage for that smoke test were not specified, and release notes still need approval before tagging.
 - Replaced the latest-only requirements in the README and marketplace description with a table covering every published release and its dependency baselines.
 - Added required Client and Server environment tags to CurseForge file uploads and made CurseForge retries use the published GitHub jars so build metadata stays identical across marketplaces.
 - Aligned Modrinth version rows with the other mods by using `modversion+mc<minecraftversion>` as the shared public version number while still uploading separate Fabric and NeoForge files.
