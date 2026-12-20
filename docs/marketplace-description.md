@@ -37,6 +37,7 @@ All releases require **Java 25 or newer**. Choose the file for your Minecraft ve
 
 | Carry Baby Animals | Minecraft | Fabric Loader minimum | Fabric API baseline | NeoForge minimum |
 | --- | --- | --- | --- | --- |
+| 0.3.4 | 26.4.1 | 0.20.1 | 0.170.0+26.4.1 | 26.4.1.4-beta |
 | 0.3.3 | 26.3 | 0.19.5 | 0.161.0+26.3 | 26.3.0.8-beta |
 | 0.3.1–0.3.2 | 26.2 | 0.19.3 | 0.152.2+26.2 | 26.2.0.6-beta |
 | 0.3.0 | 26.1.2 | 0.19.2 | 0.149.0+26.1.2 | 26.1.2.74 |

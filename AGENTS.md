@@ -1,5 +1,9 @@
 # Agent Notes
 
+## AIForge
+
+Build and inspect JARs on AIForge. Never start a Minecraft server on AIForge, including development servers and test servers. Use the existing test server for runtime verification.
+
 ## Changelog Policy
 
 Choose public vs internal changelog entries deliberately.

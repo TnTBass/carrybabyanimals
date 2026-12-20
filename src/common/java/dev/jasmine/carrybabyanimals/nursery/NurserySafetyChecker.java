@@ -2,8 +2,10 @@ package dev.jasmine.carrybabyanimals.nursery;
 
 import dev.jasmine.carrybabyanimals.config.CarryConfig;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -122,6 +124,7 @@ public final class NurserySafetyChecker {
             return state.is(Blocks.CACTUS)
                     || state.is(Blocks.SWEET_BERRY_BUSH)
                     || state.is(Blocks.POINTED_DRIPSTONE)
+                    || state.is(Blocks.ICICLE)
                     || state.is(Blocks.WITHER_ROSE)
                     || state.is(Blocks.POWDER_SNOW);
         }
@@ -136,7 +139,7 @@ public final class NurserySafetyChecker {
             BlockPos floor = feet.below();
             return level.isInWorldBounds(feet)
                     && level.isInWorldBounds(floor)
-                    && level.getBlockState(floor).entityCanStandOn(level, floor, baby);
+                    && canStandSafelyOn(floor);
         }
 
         @Override
@@ -146,11 +149,19 @@ public final class NurserySafetyChecker {
                 if (!level.isInWorldBounds(floor) || !level.getFluidState(floor).isEmpty()) {
                     return distance;
                 }
-                if (level.getBlockState(floor).entityCanStandOn(level, floor, baby)) {
+                if (canStandSafelyOn(floor)) {
                     return distance - 1;
                 }
             }
             return threshold;
+        }
+
+        private boolean canStandSafelyOn(BlockPos floor) {
+            BlockState state = level.getBlockState(floor);
+            boolean breaksBrittleIce = state.is(Blocks.BRITTLE_ICE)
+                    && baby instanceof LivingEntity
+                    && !baby.is(EntityTypeTags.DOES_NOT_BREAK_BRITTLE_ICE);
+            return !breaksBrittleIce && state.entityCanStandOn(level, floor, baby);
         }
 
         private static AABB boundingBoxAt(Entity baby, Vec3 bottomCenter) {

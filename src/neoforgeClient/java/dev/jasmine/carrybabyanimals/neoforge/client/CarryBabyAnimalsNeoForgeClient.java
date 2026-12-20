@@ -16,6 +16,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
@@ -84,6 +85,11 @@ public final class CarryBabyAnimalsNeoForgeClient {
         @SubscribeEvent
         public static void onRenderLivingPre(RenderLivingEvent.Pre<?, ?, ?> event) {
             NeoForgeCarriedBabyRenderer.suppressVanillaCarriedBabyRender(event);
+        }
+
+        @SubscribeEvent
+        public static void onExtractLevelRenderState(ExtractLevelRenderStateEvent event) {
+            NeoForgeCarriedBabyRenderer.extractCarriedBabies(event);
         }
 
         @SubscribeEvent

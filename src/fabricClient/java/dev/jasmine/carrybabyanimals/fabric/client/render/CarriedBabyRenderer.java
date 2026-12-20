@@ -10,24 +10,33 @@ import dev.jasmine.carrybabyanimals.client.render.CarriedBabySleepyVisualPhase;
 import dev.jasmine.carrybabyanimals.client.render.CarriedBabyVisualFrame;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.FelineRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 @Environment(EnvType.CLIENT)
 public final class CarriedBabyRenderer {
+    private static final RenderStateDataKey<List<EntityRenderState>> CARRIED_BABIES =
+            RenderStateDataKey.create(() -> "carrybabyanimals:carried_babies");
     private static final int LOCAL_SLEEPY_VISUAL_DELAY_TICKS = 1200;
     private static final int LOCAL_ASLEEP_VISUAL_DELAY_TICKS = 160;
 
@@ -35,53 +44,73 @@ public final class CarriedBabyRenderer {
     }
 
     public static void register() {
+        LevelExtractionEvents.END_EXTRACTION.register(context -> context.levelState().setData(
+                CARRIED_BABIES, extractCarriedBabies(context.level(), context.levelState(), context.deltaTracker())
+        ));
         LevelRenderEvents.COLLECT_SUBMITS.register(CarriedBabyRenderer::collectSubmits);
     }
 
-    private static void collectSubmits(LevelRenderContext context) {
+    private static List<EntityRenderState> extractCarriedBabies(
+            ClientLevel level, LevelRenderState levelRenderState, DeltaTracker deltaTracker
+    ) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || context.levelState().cameraRenderState == null) {
-            return;
+        if (levelRenderState.cameraRenderState == null) {
+            return List.of();
         }
-        CarriedBabyRenderState.rememberLevel(client.level, entityId -> client.level.getEntity(entityId) != null);
+        CarriedBabyRenderState.rememberLevel(level, entityId -> level.getEntity(entityId) != null);
 
-        Vec3 cameraPosition = context.levelState().cameraRenderState.pos;
+        Vec3 cameraPosition = levelRenderState.cameraRenderState.pos;
         if (cameraPosition == null) {
-            return;
+            return List.of();
         }
 
-        CarriedBabyRenderState.pruneMissingEntities(entityId -> client.level.getEntity(entityId) != null);
+        CarriedBabyRenderState.pruneMissingEntities(entityId -> level.getEntity(entityId) != null);
         Map<Integer, Integer> carriedBabies = CarriedBabyRenderState.carriedBabies();
         if (carriedBabies.isEmpty()) {
-            return;
+            return List.of();
         }
 
-        float tickDelta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float tickDelta = deltaTracker.getGameTimeDeltaPartialTick(false);
         EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
         ClientCarryVisualConfig visualConfig = ClientCarryVisualConfigManager.config();
+        List<EntityRenderState> extractedStates = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : carriedBabies.entrySet()) {
-            Entity baby = client.level.getEntity(entry.getKey());
-            Entity carrier = client.level.getEntity(entry.getValue());
+            Entity baby = level.getEntity(entry.getKey());
+            Entity carrier = level.getEntity(entry.getValue());
             if (baby == null || carrier == null || baby == carrier || !baby.isAlive() || !carrier.isAlive()) {
                 CarriedBabyRenderState.clear(entry.getKey());
                 continue;
             }
 
-            EntityRenderState renderState = dispatcher.extractEntity(baby, tickDelta);
             CarriedBabyVisualFrame frame = visualFrame(client, carrier, baby, tickDelta, visualConfig);
             if (frame.suppressForLocalFirstPerson()) {
                 continue;
             }
+            EntityRenderState renderState = dispatcher.extractEntity(baby, tickDelta);
             applyVisualFrame(renderState, frame, cameraPosition);
             renderState.nameTag = null;
             renderState.scoreText = null;
             renderState.shadowRadius = 0.0F;
             renderState.shadowPieces.clear();
             renderState.setData(CarriedBabyRenderState.SUPPRESS_VANILLA_RENDER, false);
+            extractedStates.add(renderState);
+        }
+        return List.copyOf(extractedStates);
+    }
 
+    private static void collectSubmits(LevelSubmitContext context) {
+        List<EntityRenderState> states = context.levelState().getDataOrDefault(CARRIED_BABIES, List.of());
+        if (states.isEmpty()) {
+            return;
+        }
+
+        var cameraState = context.levelState().cameraRenderState;
+        Vec3 cameraPosition = cameraState.pos;
+        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        for (EntityRenderState renderState : states) {
             dispatcher.submit(
                     renderState,
-                    context.levelState().cameraRenderState,
+                    cameraState,
                     renderState.x - cameraPosition.x,
                     renderState.y - cameraPosition.y,
                     renderState.z - cameraPosition.z,

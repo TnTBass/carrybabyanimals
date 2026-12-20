@@ -9,25 +9,35 @@ import dev.jasmine.carrybabyanimals.client.render.CarriedBabySizeBucket;
 import dev.jasmine.carrybabyanimals.client.render.CarriedBabySizeClassifier;
 import dev.jasmine.carrybabyanimals.client.render.CarriedBabySleepyVisualPhase;
 import dev.jasmine.carrybabyanimals.client.render.CarriedBabyVisualFrame;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.FelineRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 public final class NeoForgeCarriedBabyRenderer {
+    private static final ContextKey<List<EntityRenderState>> CARRIED_BABIES =
+            new ContextKey<>(Identifier.fromNamespaceAndPath("carrybabyanimals", "carried_babies"));
     private static final int LOCAL_SLEEPY_VISUAL_DELAY_TICKS = 1200;
     private static final int LOCAL_ASLEEP_VISUAL_DELAY_TICKS = 160;
 
@@ -53,50 +63,73 @@ public final class NeoForgeCarriedBabyRenderer {
         }
     }
 
-    public static void submitCarriedBabies(SubmitCustomGeometryEvent event) {
+    public static void extractCarriedBabies(ExtractLevelRenderStateEvent event) {
+        event.getRenderState().setRenderData(
+                CARRIED_BABIES, extractCarriedBabies(event.getLevel(), event.getRenderState(), event.getDeltaTracker())
+        );
+    }
+
+    private static List<EntityRenderState> extractCarriedBabies(
+            ClientLevel level, LevelRenderState levelRenderState, DeltaTracker deltaTracker
+    ) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || event.getLevelRenderState().cameraRenderState == null) {
-            return;
+        if (levelRenderState.cameraRenderState == null) {
+            return List.of();
         }
-        NeoForgeCarriedBabyRenderState.rememberLevel(client.level, entityId -> client.level.getEntity(entityId) != null);
+        NeoForgeCarriedBabyRenderState.rememberLevel(level, entityId -> level.getEntity(entityId) != null);
 
-        Vec3 cameraPosition = event.getLevelRenderState().cameraRenderState.pos;
+        Vec3 cameraPosition = levelRenderState.cameraRenderState.pos;
         if (cameraPosition == null) {
-            return;
+            return List.of();
         }
 
-        NeoForgeCarriedBabyRenderState.pruneMissingEntities(entityId -> client.level.getEntity(entityId) != null);
+        NeoForgeCarriedBabyRenderState.pruneMissingEntities(entityId -> level.getEntity(entityId) != null);
         Map<Integer, Integer> carriedBabies = NeoForgeCarriedBabyRenderState.carriedBabies();
         if (carriedBabies.isEmpty()) {
-            return;
+            return List.of();
         }
 
-        float tickDelta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float tickDelta = deltaTracker.getGameTimeDeltaPartialTick(false);
         EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
         ClientCarryVisualConfig visualConfig = ClientCarryVisualConfigManager.config();
+        List<EntityRenderState> extractedStates = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : carriedBabies.entrySet()) {
-            Entity baby = client.level.getEntity(entry.getKey());
-            Entity carrier = client.level.getEntity(entry.getValue());
+            Entity baby = level.getEntity(entry.getKey());
+            Entity carrier = level.getEntity(entry.getValue());
             if (baby == null || carrier == null || baby == carrier || !baby.isAlive() || !carrier.isAlive()) {
                 NeoForgeCarriedBabyRenderState.clear(entry.getKey());
                 continue;
             }
 
-            EntityRenderState renderState = dispatcher.extractEntity(baby, tickDelta);
             CarriedBabyVisualFrame frame = visualFrame(client, carrier, baby, tickDelta, visualConfig);
             if (frame.suppressForLocalFirstPerson()) {
                 continue;
             }
+            EntityRenderState renderState = dispatcher.extractEntity(baby, tickDelta);
             applyVisualFrame(renderState, frame, cameraPosition);
             renderState.nameTag = null;
             renderState.scoreText = null;
             renderState.shadowRadius = 0.0F;
             renderState.shadowPieces.clear();
             renderState.setRenderData(NeoForgeCarriedBabyRenderState.SUPPRESS_VANILLA_RENDER, false);
+            extractedStates.add(renderState);
+        }
+        return List.copyOf(extractedStates);
+    }
 
+    public static void submitCarriedBabies(SubmitCustomGeometryEvent event) {
+        List<EntityRenderState> states = event.getLevelRenderState().getRenderData(CARRIED_BABIES);
+        if (states == null || states.isEmpty()) {
+            return;
+        }
+
+        var cameraState = event.getLevelRenderState().cameraRenderState;
+        Vec3 cameraPosition = cameraState.pos;
+        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        for (EntityRenderState renderState : states) {
             dispatcher.submit(
                     renderState,
-                    event.getLevelRenderState().cameraRenderState,
+                    cameraState,
                     renderState.x - cameraPosition.x,
                     renderState.y - cameraPosition.y,
                     renderState.z - cameraPosition.z,

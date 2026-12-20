@@ -25,6 +25,8 @@ public final class CarryBabyAnimalsConfigScreen extends Screen {
 
     private final Screen parent;
     private final ClientCarryVisualConfigEditState editState;
+    private final List<Renderable> labels = new ArrayList<>();
+    private ConnectionStatusDot statusDot;
 
     public CarryBabyAnimalsConfigScreen(Screen parent) {
         super(Component.literal("Carry Baby Animals"));
@@ -34,12 +36,13 @@ public final class CarryBabyAnimalsConfigScreen extends Screen {
 
     @Override
     protected void init() {
+        labels.clear();
         CarryBabyAnimalsConfigScreenLayout layout = CarryBabyAnimalsConfigScreenLayout.create(this.width, this.height);
         int left = layout.left();
         int contentWidth = layout.contentWidth();
         int rowHeight = layout.rowHeight();
 
-        addRenderableOnly(new StringWidget(left, layout.titleY(), layout.titleWidth(), rowHeight, Component.literal("Carry Baby Animals"), this.font));
+        labels.add(new StringWidget(left, layout.titleY(), layout.titleWidth(), rowHeight, Component.literal("Carry Baby Animals"), this.font));
         addModStatus(layout);
 
         addRenderableWidget(Checkbox.builder(Component.literal("Carried baby reactions"), this.font)
@@ -66,13 +69,13 @@ public final class CarryBabyAnimalsConfigScreen extends Screen {
                 .onValueChange((checkbox, selected) -> editState.setSleepyCarryVisualsEnabled(selected))
                 .build());
 
-        addRenderableOnly(new StringWidget(left, layout.intensityLabelY(), contentWidth, rowHeight, Component.literal("Animal reaction intensity"), this.font));
+        labels.add(new StringWidget(left, layout.intensityLabelY(), contentWidth, rowHeight, Component.literal("Animal reaction intensity"), this.font));
         EditBox intensity = new EditBox(this.font, left, layout.intensityInputY(), contentWidth, rowHeight, Component.literal("Animal reaction intensity"));
         intensity.setValue(editState.animalReactionIntensityText());
         intensity.setResponder(editState::setAnimalReactionIntensityText);
         addRenderableWidget(intensity);
 
-        addRenderableOnly(new StringWidget(left, layout.disabledAnimalsLabelY(), contentWidth, rowHeight, Component.literal("Disabled carried reaction animals"), this.font));
+        labels.add(new StringWidget(left, layout.disabledAnimalsLabelY(), contentWidth, rowHeight, Component.literal("Disabled carried reaction animals"), this.font));
         EditBox disabledAnimals = new EditBox(this.font, left, layout.disabledAnimalsInputY(), contentWidth, rowHeight, Component.literal("Disabled carried reaction animals"));
         disabledAnimals.setMaxLength(512);
         disabledAnimals.setValue(editState.disabledCarriedReactionAnimalsText());
@@ -112,7 +115,7 @@ public final class CarryBabyAnimalsConfigScreen extends Screen {
     }
 
     private void addModStatus(CarryBabyAnimalsConfigScreenLayout layout) {
-        addRenderableOnly(new ConnectionStatusDot(layout));
+        statusDot = new ConnectionStatusDot(layout);
     }
 
     private static int toneColor(StatusTone tone) {
@@ -150,6 +153,17 @@ public final class CarryBabyAnimalsConfigScreen extends Screen {
         return build == null || build.isBlank() || "dev".equalsIgnoreCase(build) ? version : version + "+" + build;
     }
 
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        for (Renderable label : labels) {
+            label.extractRenderState(graphics);
+        }
+        if (statusDot != null) {
+            statusDot.extractRenderState(graphics);
+        }
+    }
+
     private final class ConnectionStatusDot implements Renderable {
         private final int x;
         private final int y;
@@ -162,7 +176,9 @@ public final class CarryBabyAnimalsConfigScreen extends Screen {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        public void extractRenderState(GuiGraphicsExtractor graphics) {
+            int mouseX = graphics.mouseX();
+            int mouseY = graphics.mouseY();
             ModStatusDisplay display = ClientModStatusTracker.display();
             graphics.fill(x, y, x + size, y + size, STATUS_SQUARE_BORDER_COLOR);
             graphics.fill(x + 1, y + 1, x + size - 1, y + size - 1, toneColor(display.tone()));

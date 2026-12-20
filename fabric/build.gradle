@@ -2,7 +2,7 @@ import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import java.util.zip.ZipFile
 
 plugins {
-    id "net.fabricmc.fabric-loom" version "1.17.21"
+    id "net.fabricmc.fabric-loom" version "1.19.7"
     id "maven-publish"
 }
 
@@ -80,7 +80,7 @@ dependencies {
     minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_version}"
-    compileOnly "me.lucko:fabric-permissions-api:0.7.0"
+    compileOnly "me.lucko:fabric-permissions-api:0.7.2"
     compileOnly "com.terraformersmc:modmenu:${rootProject.modmenu_version}"
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.3"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
