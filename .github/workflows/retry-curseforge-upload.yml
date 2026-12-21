@@ -1,128 +1,113 @@
-name: Retry CurseForge Upload
+name: Retry Marketplace Upload
 
-"on":
+on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version to upload to CurseForge, for example 0.3.0"
+      tag:
+        description: "Exact GitHub release tag (for example v0.3.3 or v0.4.0+mc26.3)"
         required: true
+        type: string
       loader:
-        description: "Loader to retry: fabric,neoforge,both"
+        description: Loader whose upload failed
         required: true
-        default: "both"
         type: choice
-        options:
-          - fabric
-          - neoforge
-          - both
+        options: [fabric, neoforge]
+      destination:
+        description: Marketplace whose upload failed
+        required: true
+        type: choice
+        options: [curseforge, modrinth]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      loader:
+        required: true
+        type: string
+      destination:
+        required: true
+        type: string
+      sync_listing:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  retry-curseforge:
-    name: Retry CurseForge upload
+  upload:
+    name: Upload ${{ inputs.loader }} to ${{ inputs.destination }}
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-
-      - name: Validate Gradle wrapper
-        uses: gradle/actions/wrapper-validation@ed408507eac070d1f99cc633dbcf757c94c7933a
-
-      - name: Set up Java
-        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
-        with:
-          distribution: temurin
-          java-version: "25"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
-
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
-
-      - name: Validate requested version
+      - name: Check workflow inputs
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          LOADER: ${{ inputs.loader }}
+          DESTINATION: ${{ inputs.destination }}
         run: |
-          expected="mod_version=${{ inputs.version }}"
-          if ! grep -Fx "$expected" gradle.properties; then
-            echo "This workflow builds the checked-out branch. Expected ${expected} in gradle.properties." >&2
-            exit 1
-          fi
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\+mc[0-9]+(\.[0-9]+)+)?$ ]]
+          [[ "$LOADER" == fabric || "$LOADER" == neoforge ]]
+          [[ "$DESTINATION" == curseforge || "$DESTINATION" == modrinth ]]
 
-      - name: Build
-        run: ./gradlew build
+      - name: Checkout current tooling
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
 
-      - name: Download published release jars
+      - name: Checkout release notes and version metadata by tag
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release-source
+          persist-credentials: false
+
+      - name: Resolve the original runtime jar and public notes
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          LOADER: ${{ inputs.loader }}
         shell: bash
         run: |
-          minecraft_version="$(grep '^minecraft_version=' gradle.properties | cut -d= -f2-)"
-          for loader in fabric neoforge; do
-            gh release download "v${RELEASE_VERSION}" \
-              --pattern "carrybabyanimals-${loader}-${RELEASE_VERSION}+mc${minecraft_version}.jar" \
-              --dir "${loader}/build/libs" --clobber
-          done
+          gh release view "$RELEASE_TAG" --json assets |
+            python -B scripts/prepare_release.py "$RELEASE_TAG" --repo-root release-source \
+              --retry-loader "$LOADER" --notes-dir build/marketplace
 
-      - name: Extract public release notes
-        shell: bash
+      - name: Download the published runtime jar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_ASSET: ${{ steps.release.outputs.asset }}
+        run: gh release download "$RELEASE_TAG" --pattern "$RELEASE_ASSET" --dir build/marketplace
+
+      - name: Publish to Modrinth
+        if: inputs.destination == 'modrinth'
+        shell: pwsh
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          SYNC_LISTING: ${{ inputs.sync_listing }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          MINECRAFT_VERSION: ${{ steps.release.outputs.minecraft }}
+          RELEASE_ASSET: ${{ steps.release.outputs.asset }}
+          LOADER: ${{ inputs.loader }}
         run: |
-          version="${{ inputs.version }}"
-          awk -v version="$version" '
-            $0 == "## " version { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md | sed '/./,$!d' > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "No public CHANGELOG.md notes found for ${version}" >&2
-            exit 1
-          fi
+          ./scripts/upload-modrinth.ps1 -Version $env:RELEASE_VERSION -MinecraftVersion $env:MINECRAFT_VERSION `
+            -Loader $env:LOADER -JarPath "build/marketplace/$env:RELEASE_ASSET" `
+            -ChangelogPath "build/marketplace/release-notes.md" -SkipListingSync:($env:SYNC_LISTING -ne "true")
 
-      - name: Publish Fabric to CurseForge
-        id: curseforge_fabric
-        if: ${{ inputs.loader == 'fabric' || inputs.loader == 'both' }}
+      - name: Publish to CurseForge
+        if: inputs.destination == 'curseforge'
         shell: pwsh
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
           CURSEFORGE_PROJECT_ID: ${{ secrets.CURSEFORGE_PROJECT_ID }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          MINECRAFT_VERSION: ${{ steps.release.outputs.minecraft }}
+          RELEASE_ASSET: ${{ steps.release.outputs.asset }}
+          LOADER: ${{ inputs.loader }}
         run: |
-          $version = "${{ inputs.version }}"
-          $minecraftVersion = (Select-String -Path "gradle.properties" -Pattern "^minecraft_version=(.+)$").Matches[0].Groups[1].Value
-          $artifactVersion = "$version+mc$minecraftVersion"
-          ./scripts/upload-curseforge.ps1 `
-            -Slug "carry-baby-animals" `
-            -Version $version `
-            -Loader "fabric" `
-            -JarPath "fabric/build/libs/carrybabyanimals-fabric-$artifactVersion.jar" `
-            -ChangelogPath "release-notes.md" `
-            -DescriptionPath "docs/marketplace-description.md"
-
-      - name: Publish NeoForge to CurseForge
-        id: curseforge_neoforge
-        if: ${{ inputs.loader == 'neoforge' || inputs.loader == 'both' }}
-        shell: pwsh
-        env:
-          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          CURSEFORGE_PROJECT_ID: ${{ secrets.CURSEFORGE_PROJECT_ID }}
-        run: |
-          $version = "${{ inputs.version }}"
-          $minecraftVersion = (Select-String -Path "gradle.properties" -Pattern "^minecraft_version=(.+)$").Matches[0].Groups[1].Value
-          $artifactVersion = "$version+mc$minecraftVersion"
-          ./scripts/upload-curseforge.ps1 `
-            -Slug "carry-baby-animals" `
-            -Version $version `
-            -Loader "neoforge" `
-            -JarPath "neoforge/build/libs/carrybabyanimals-neoforge-$artifactVersion.jar" `
-            -ChangelogPath "release-notes.md" `
-            -DescriptionPath "docs/marketplace-description.md"
-
-      - name: Report Fabric CurseForge file ID
-        if: ${{ inputs.loader == 'fabric' || inputs.loader == 'both' }}
-        run: |
-          echo "Fabric CurseForge file ID: ${{ steps.curseforge_fabric.outputs.curseforge_file_id }}"
-
-      - name: Report NeoForge CurseForge file ID
-        if: ${{ inputs.loader == 'neoforge' || inputs.loader == 'both' }}
-        run: |
-          echo "NeoForge CurseForge file ID: ${{ steps.curseforge_neoforge.outputs.curseforge_file_id }}"
+          ./scripts/upload-curseforge.ps1 -Version $env:RELEASE_VERSION -MinecraftVersion $env:MINECRAFT_VERSION `
+            -Loader $env:LOADER -JarPath "build/marketplace/$env:RELEASE_ASSET" `
+            -ChangelogPath "build/marketplace/release-notes.md"

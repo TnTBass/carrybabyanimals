@@ -4,7 +4,21 @@ Maintainer-only notes for repo, build, workflow, release-process, and other inte
 
 ## Unreleased
 
+- Merged the [standardized release tooling](docs/release.md) from `7b03588` into the Minecraft 26.4.1 branch and set the version to `0.3.4+mc26.4.1`. The full Linux build passed with 242 Fabric and 203 NeoForge tests, both jar checks, and the release and changelog fixtures. Workflow lint and a local notes fixture passed. The earlier smoke-test result remains recorded below. Packaged gameplay verification and approval of the versioned release notes remain pending.
+
 - Verified the Fabric and NeoForge 0.3.4 JARs for Minecraft 26.4.1 with the build and artifact checks at commit `c247d64`. Tyler reported a passing 26.4.1 smoke test. Loader and scenario coverage for that smoke test were not specified, and release notes still need approval before tagging.
+
+- Addressed the review of `731a905` with public-note style checks on loader overrides, a manual CurseForge project reminder in the release summary, and regression coverage for historical tags, internal-note isolation, and Minecraft-qualified ModStatus. Moved the [release guide](docs/release.md) and updated its links.
+  - Verified with Corretto 25.0.5.1 and no PowerShell on `PATH`. The full rerun passed all 242 Fabric, 203 NeoForge, 20 publishing, and 3 changelog policy tests. Both packaged artifact checks and actionlint passed. In a shallow no-tags clone, only the four local-tag fixture cases skipped.
+  - Pending live verification for Fabric and NeoForge: confirm the packaged loader reports the full `+mc` version, then verify the separate ModStatus build identifier and same-loader server status in ModMenu and the NeoForge Mods screen. Record the results with the gameplay and vanilla-compatible fallback checks in the [manual test plan](docs/manual-test-plan.md).
+
+- Standardized future release versions and tags with a Minecraft suffix, moved local release checks to Python, and added artifact-only marketplace recovery for each loader.
+  - Verified from parent snapshot `78883a5` with Corretto 25.0.5.1 and no PowerShell on `PATH`. The full Gradle build ran 241 Fabric tests, 202 NeoForge tests, 3 changelog policy tests, and 16 release publishing tests. Both runtime jar checks, both sources jar builds, and actionlint passed.
+  - Compared Gradle preview bytes with retry notes rendered from the local `v0.3.3`, `v0.3.1`, `v0.3.0`, and `v0.2.0` tags using fixture asset inventories. New-format and loader overrides passed release fixtures. Mocked uploader checks covered manual Modrinth recovery, normal listing sync, metadata-only sync, and historical CurseForge Minecraft metadata.
+  - Pending for a release candidate: Tyler's independent review plus packaged Fabric and NeoForge gameplay checks in the [manual test plan](docs/manual-test-plan.md), including modded clients, dedicated servers, permissions, and vanilla-compatible fallback. Live workflow execution and marketplace listing verification are pending the future approved release.
+
+- Updated agent setup and release verification guidance for both loaders. Extended the changelog gate to cover new files, loader build files and properties, and wrapper scripts. The full build now runs the changelog policy tests.
+
 - Replaced the latest-only requirements in the README and marketplace description with a table covering every published release and its dependency baselines.
 - Added required Client and Server environment tags to CurseForge file uploads and made CurseForge retries use the published GitHub jars so build metadata stays identical across marketplaces.
 - Aligned Modrinth version rows with the other mods by using `modversion+mc<minecraftversion>` as the shared public version number while still uploading separate Fabric and NeoForge files.

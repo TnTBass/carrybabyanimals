@@ -17,8 +17,7 @@ def generatedBuildInfoDir = layout.buildDirectory.dir("generated/sources/buildIn
 
 def buildNumberProvider = providers.provider { rootProject.ext.resolveBuildNumber() }
 def fabricArchiveBaseName = "${rootProject.archives_base_name}-fabric"
-def artifactVersion = "${version}+mc${rootProject.minecraft_version}"
-def expectedFabricArtifactName = "${fabricArchiveBaseName}-${artifactVersion}.jar"
+def expectedFabricArtifactName = "${fabricArchiveBaseName}-${version}.jar"
 
 def javaStringLiteral = { String value ->
     return value
@@ -99,7 +98,7 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.withType(AbstractArchiveTask).configureEach {
     archiveBaseName = fabricArchiveBaseName
-    archiveVersion = artifactVersion
+    archiveVersion = project.version
 }
 
 tasks.register("generateBuildInfo") {
@@ -194,6 +193,7 @@ tasks.register("checkFabricArtifact") {
     description = "Ensures the Fabric jar contains required metadata, mixins, assets, BuildInfo, and entrypoints."
     dependsOn tasks.named("jar")
 
+    String expectedVersion = project.version
     doLast {
         File artifact = tasks.named("jar").get().archiveFile.get().asFile
         Set<String> entries = new ZipFile(artifact).withCloseable { zip ->
@@ -212,6 +212,12 @@ tasks.register("checkFabricArtifact") {
         List<String> missingEntries = requiredEntries.findAll { !entries.contains(it) }
         if (!missingEntries.isEmpty()) {
             throw new GradleException("Fabric artifact ${artifact.name} is missing required entries: ${missingEntries}")
+        }
+        String metadata = new ZipFile(artifact).withCloseable { zip ->
+            zip.getInputStream(zip.getEntry("fabric.mod.json")).getText("UTF-8")
+        }
+        if (new groovy.json.JsonSlurper().parseText(metadata).version != expectedVersion) {
+            throw new GradleException("Packaged ${artifact.name} metadata must use mod_version ${expectedVersion}")
         }
         if (artifact.name != expectedFabricArtifactName) {
             throw new GradleException("Unexpected Fabric artifact name: ${artifact.name}")

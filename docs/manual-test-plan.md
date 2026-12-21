@@ -1,6 +1,6 @@
 # Carry Baby Animals Manual Test Plan
 
-Use this matrix before release candidates and after changes that touch carry state, client rendering, config, permissions, or interaction hooks. Record the Minecraft version, Fabric Loader version, Fabric API version, mod version, test world seed, client mix, and permission setup used for each run.
+Use this matrix before release candidates and after changes that touch carry state, client rendering, config, permissions, or interaction hooks. Record the mod and Minecraft versions, loader and dependency versions, test world seed, client mix, permission setup, and results for each run.
 
 ## Test Environments
 
@@ -13,8 +13,8 @@ Use this matrix before release candidates and after changes that touch carry sta
 | Multiplayer, vanilla-compatible client mix | Validate graceful fallback for clients that do not support the custom carry packets. | Dedicated Fabric server with the mod installed, one modded client, and one compatible client without this mod. |
 | NeoForge vanilla-compatible client mix | Validate NeoForge custom-payload gating and vanilla passenger fallback. | Dedicated NeoForge server with the mod installed, one NeoForge modded client, and one compatible client without this mod. |
 | Permissions server | Validate Fabric Permissions API behavior through a provider such as LuckPerms. | Dedicated Fabric server with Fabric Permissions API, Carry Baby Animals, and the permission provider installed. |
-| NeoForge permissions/fallback server | Validate NeoForge permission defaults and document provider availability. | Dedicated NeoForge server with Carry Baby Animals installed; use vanilla game-master command permission checks unless a stable NeoForge permission provider is available. |
-| Cross-loader exploratory compatibility | Record whether custom held rendering works across loader transports. | Fabric client to NeoForge server and NeoForge client to Fabric server, if practical. Same-loader custom held rendering plus vanilla passenger fallback is the supported `0.2.1` target. |
+| NeoForge permissions server | Validate defaults and explicit grants using NeoForge's permission API. | Dedicated NeoForge server with Carry Baby Animals installed. Test the defaults with no provider and test grants with a compatible provider when available. |
+| Cross-loader exploratory compatibility | Record whether custom held rendering works across loader transports. | Fabric client to NeoForge server and NeoForge client to Fabric server, if practical. |
 
 ## Singleplayer Modded Client
 
@@ -64,17 +64,17 @@ Use this matrix before release candidates and after changes that touch carry sta
 | Parent reunion fallback | Trigger Parent Reunion while the unmodded observer is nearby. | The observer remains connected and sees ordinary server-side heart particles without installing the client mod. |
 | Modded renderer remains upgraded | Watch the same carry from a modded observer at the same time. | The modded observer sees the held render instead of the passenger-position fallback. |
 
-## NeoForge Phase 2 Verification
+## NeoForge Verification
 
 | Check | Steps | Expected result |
 | --- | --- | --- |
 | NeoForge server config path | Delete `config/carrybabyanimals.json` on a NeoForge client or server, then start with the mod installed. | The file is written in the NeoForge config directory and uses the same defaults as Fabric. |
-| NeoForge client config path | Delete `config/carrybabyanimals-client.json` on a NeoForge client, then start with the mod installed. | The client visual config is written in the NeoForge config directory; no in-game config UI is expected for `0.2.1`. |
+| NeoForge client config and screen | Start a NeoForge test client without `config/carrybabyanimals-client.json`. Open Carry Baby Animals from the built-in Mods screen, change a visual option, save, and restart. | The JSON file is created in the NeoForge config directory and the saved setting persists across restart. |
 | NeoForge two-client render | On a dedicated NeoForge server, have Player A carry a baby while Player B watches. | Player A and Player B see the held carried-baby render once, the vanilla passenger render is suppressed on modded clients, and tracking replay works after rejoin or moving out and back in. |
 | NeoForge vanilla fallback | Join a NeoForge server with one modded client and one compatible client without Carry Baby Animals. | The unmodded client remains connected and sees the vanilla passenger fallback; the modded client sees the upgraded held render. |
 | NeoForge ModStatus | Test matched version, different build, different version, server-not-detected, unknown, and disconnected states. | Status wording and severity match the Fabric/common behavior. |
-| NeoForge permissions fallback | Test ordinary carrying, own tamed babies, other players' tamed babies, Nursery bypass, and reserved reload permission. | Defaults match common semantics: carry and own tamed carry allowed, others' tamed carry denied, Nursery bypass and reload use game-master command permission fallback. |
-| Cross-loader declaration | Try Fabric-client-to-NeoForge-server and NeoForge-client-to-Fabric-server custom rendering only as time allows. | Record the result. Same-loader custom held rendering plus vanilla passenger fallback remains the `0.2.1` release-blocking requirement. |
+| NeoForge permissions | Test with an ordinary player and a game master on a server without a provider. With a provider, grant `carrybabyanimals.nursery.bypass` and `carrybabyanimals.carry.others_tamed` and enable `allowCarryingOtherPlayersTamedAnimals`. | Ordinary carry and own tamed carry are allowed by default. Carrying others' tamed babies is denied by default and succeeds with the grant and config enabled. Nursery bypass requires the explicit grant for either player. The reserved reload node defaults to game-master permission if exposed. |
+| Cross-loader compatibility | Try Fabric-client-to-NeoForge-server and NeoForge-client-to-Fabric-server custom rendering as time allows. | Record the result. Required release checks cover same-loader rendering and the vanilla-compatible fallback for each loader. |
 
 ### Phase 5 Extension: Large Baby First-Person Visibility
 
@@ -143,27 +143,22 @@ The config file is `config/carrybabyanimals.json`.
 
 ## Permissions
 
-Permissions are checked through Fabric Permissions API. With no permission provider overriding values, ordinary carrying and carrying the player's own tamed babies are allowed by default, carrying another player's tamed baby is denied by default, and reload permission defaults to vanilla game-master command permission.
+Use Fabric API's permission API on Fabric and NeoForge's built-in permission API on NeoForge. The defaults apply when no provider overrides the node.
 
 | Permission node | Default | Manual check |
 | --- | --- | --- |
 | `carrybabyanimals.carry` | `true` | Set to false for a player and verify all pickup attempts are denied. |
 | `carrybabyanimals.carry.tamed` | `true` | Set to false and verify the player cannot carry their own tamed baby animals. |
 | `carrybabyanimals.carry.others_tamed` | `false` | Set true, enable `allowCarryingOtherPlayersTamedAnimals`, and verify carrying another player's tamed baby becomes possible. |
-| `carrybabyanimals.nursery.bypass` | Game-master command permission | Deny for normal players. Grant it to allow admin or test set-downs that Nursery Mode would otherwise refuse. |
+| `carrybabyanimals.nursery.bypass` | Fabric uses game-master command permission with no provider. NeoForge requires an explicit provider grant. | Verify a normal player is denied. With no provider, verify a game master can bypass on Fabric and is denied on NeoForge. With a provider, verify an explicit grant allows a set-down Nursery Mode would otherwise refuse. |
 | `carrybabyanimals.reload` | Game-master command permission | If a reload command exists in the build under test, verify only authorized players can use it. If no reload command exists, record this node as reserved/not exposed for that release. |
 
 ## Release Readiness
 
 Before pushing or tagging a release:
 
-- Confirm the exact mod version and target Minecraft/Fabric versions from the release candidate build.
-- Run `.\gradlew.bat test`.
-- Run `.\gradlew.bat build`.
-- Run `.\gradlew.bat checkChangelog`.
-- If preparing a release version, run `.\gradlew.bat showPublicReleaseNotes -PreleaseVersion=<version>` and show the exact public `CHANGELOG.md` section to Tyler for approval before the release push or tag.
-- Run at least one singleplayer modded-client manual pass.
-- Run at least one dedicated-server multiplayer pass with two modded clients.
-- Run at least one vanilla-compatible fallback pass with an observer client that does not have this mod installed.
-- Run at least one permissions pass using Fabric Permissions API and a real permission provider.
+- Confirm the exact mod, Minecraft, and loader/dependency versions from both release candidate jars. In a live instance of each packaged jar, verify the Fabric Loader or NeoForge metadata reports the full `+mc` version and check the separate build identifier and matched status in ModMenu or the NeoForge Mods screen.
+- Run the full build and print the public release notes using the [release guide](release.md). Show the exact common and any loader-specific public note bodies to Tyler and wait for approval before the release push, tag, or manual publish.
+- For each loader, run a singleplayer pass, a dedicated-server pass with two same-loader modded clients, and a fallback pass with a compatible observer without Carry Baby Animals.
+- On Fabric, verify permission defaults and provider overrides with a real provider, and verify client config with ModMenu. On NeoForge, run the permissions and Mods screen checks in the NeoForge matrix. Record provider availability and any cases left unverified.
 - Treat any animal loss, duplication, crash, disconnect, stale ghost render, impossible manual drop, or permission bypass as release-blocking.

@@ -5,13 +5,18 @@ import dev.jasmine.carrybabyanimals.BuildInfo;
 import dev.jasmine.carrybabyanimals.internal.modstatus.ModStatusConfig;
 import dev.jasmine.carrybabyanimals.internal.modstatus.ModStatusKit;
 import dev.jasmine.carrybabyanimals.internal.modstatus.ModStatusServerStatus;
+import dev.jasmine.carrybabyanimals.internal.modstatus.ModStatusVersionPayload;
 import dev.jasmine.carrybabyanimals.internal.modstatus.StatusTone;
 import dev.jasmine.carrybabyanimals.internal.modstatus.VersionMismatchSeverity;
 import dev.jasmine.carrybabyanimals.internal.modstatus.VersionStatus;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class CarryBabyAnimalsModStatusTest {
     @Test
@@ -31,6 +36,42 @@ final class CarryBabyAnimalsModStatusTest {
                 CarryBabyAnimalsModStatus.CONFIG.clientVersion(),
                 CarryBabyAnimalsModStatus.CONFIG.clientVersionInfo().version()
         );
+    }
+
+    @Test
+    void minecraftQualifiedLoaderVersionUsesExplicitBuildMetadata() {
+        String loaderVersion = "0.3.3+mc26.3";
+        ModStatusConfig previousConfig = CarryBabyAnimalsModStatus.CONFIG;
+        try {
+            CarryBabyAnimalsModStatus.useCurrentVersion(loaderVersion);
+            ModStatusConfig config = CarryBabyAnimalsModStatus.CONFIG;
+            assertEquals("0.3.3", config.clientVersion());
+            assertEquals(BuildInfo.BUILD_NUMBER, config.clientBuild());
+
+            List<byte[]> sentPayloads = new ArrayList<>();
+            assertTrue(ModStatusVersionPayload.sendServerStatusIfSupported(
+                    config,
+                    VersionMismatchSeverity.WARN,
+                    config.payloadChannel()::equals,
+                    (channel, payload) -> sentPayloads.add(payload)
+            ));
+            assertEquals(1, sentPayloads.size());
+            var matched = ModStatusVersionPayload.decodeServerStatus(sentPayloads.getFirst());
+            assertEquals("0.3.3", matched.serverVersion());
+            assertEquals(BuildInfo.BUILD_NUMBER, matched.serverBuild());
+            assertEquals(VersionStatus.MATCHED, ModStatusKit.connected(config, matched).status());
+
+            String otherBuild = BuildInfo.BUILD_NUMBER + ".other";
+            byte[] payload = ModStatusVersionPayload.encodeServerStatus(
+                    loaderVersion, otherBuild, VersionMismatchSeverity.WARN
+            );
+            var status = ModStatusVersionPayload.decodeServerStatus(payload);
+            assertEquals("0.3.3", status.serverVersion());
+            assertEquals(otherBuild, status.serverBuild());
+            assertEquals(VersionStatus.BUILD_DIFFERENT, ModStatusKit.connected(config, status).status());
+        } finally {
+            CarryBabyAnimalsModStatus.CONFIG = previousConfig;
+        }
     }
 
     @Test

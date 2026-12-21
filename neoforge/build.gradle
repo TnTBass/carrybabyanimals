@@ -18,8 +18,7 @@ def generatedBuildInfoDir = layout.buildDirectory.dir("generated/sources/buildIn
 
 def buildNumberProvider = providers.provider { rootProject.ext.resolveBuildNumber() }
 def neoForgeArchiveBaseName = "${rootProject.archives_base_name}-neoforge"
-def artifactVersion = "${version}+mc${rootProject.minecraft_version}"
-def expectedNeoForgeArtifactName = "${neoForgeArchiveBaseName}-${artifactVersion}.jar"
+def expectedNeoForgeArtifactName = "${neoForgeArchiveBaseName}-${version}.jar"
 
 def javaStringLiteral = { String value ->
     return value
@@ -99,7 +98,7 @@ dependencies {
 
 tasks.withType(AbstractArchiveTask).configureEach {
     archiveBaseName = neoForgeArchiveBaseName
-    archiveVersion = artifactVersion
+    archiveVersion = project.version
 }
 
 tasks.register("generateBuildInfo") {
@@ -161,6 +160,7 @@ tasks.register("checkNeoForgeArtifact") {
     description = "Ensures the NeoForge jar contains required metadata, mixins, assets, BuildInfo, and adapter classes."
     dependsOn tasks.named("jar")
 
+    String expectedVersion = project.version
     doLast {
         File artifact = tasks.named("jar").get().archiveFile.get().asFile
         Set<String> entries = new ZipFile(artifact).withCloseable { zip ->
@@ -183,6 +183,12 @@ tasks.register("checkNeoForgeArtifact") {
         List<String> missingEntries = requiredEntries.findAll { !entries.contains(it) }
         if (!missingEntries.isEmpty()) {
             throw new GradleException("NeoForge artifact ${artifact.name} is missing required entries: ${missingEntries}")
+        }
+        String metadata = new ZipFile(artifact).withCloseable { zip ->
+            zip.getInputStream(zip.getEntry("META-INF/neoforge.mods.toml")).getText("UTF-8")
+        }
+        if (!(metadata.readLines().contains("version=\"${expectedVersion}\"".toString()))) {
+            throw new GradleException("Packaged ${artifact.name} metadata must use mod_version ${expectedVersion}")
         }
         if (artifact.name != expectedNeoForgeArtifactName) {
             throw new GradleException("Unexpected NeoForge artifact name: ${artifact.name}")
