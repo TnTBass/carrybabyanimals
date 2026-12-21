@@ -4,6 +4,8 @@ Public release notes for players and server admins. These notes are safe to publ
 
 ## Unreleased
 
+## 0.3.4+mc26.4.1
+
 - Added Minecraft 26.4.1 support for Fabric and NeoForge.
 - Nursery Mode now checks for icicles and refuses dangerous drops through brittle ice.
 
